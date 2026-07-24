@@ -37,18 +37,20 @@ For more information, reference the GitHub Help Documentation for [Creating a wo
 
 ### Inputs
 
-- `astarte_chart_version`: The Helm chart version for Astarte Operator. Default: `26.5.1`.
+- `astarte_chart_version`: The Helm chart version for Astarte Operator. Default: `27.1.0-rc.0`.
+- `astarte_operator_repository`: The Astarte Operator image repository to use. Defaults to the chart's configured repository.
+- `astarte_operator_tag`: The Astarte Operator image tag to use. Defaults to the chart's configured tag.
 - `astartectl_version`: The astartectl CLI version to install. Default: `26.5.0`.
-- `astarte_version`: The Astarte version to install. Default: `1.3.0`.
+- `astarte_version`: The Astarte version to install. Default: `1.5.0-rc.0`.
 - `astarte_realm`: The Astarte Realm that will be created with the cluster. Default: `test`. If empty, no realm is created.
-- `astarte_namespace`: The Kubernetes namespace where Astarte will be installed. Defaults to `astarte`.
-- `kind_version`: The kind version to use (default: `v0.31.0`). Advised to leave as default.
-- `kind_node_image`: The Docker image for the cluster nodes (default: `kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040`).
-- `cert-manager_version`: The cert-manager version to use (default: `v1.20.1`).
-- `haproxy_version`: The HAProxy Helm Chart version to use (default: `v1.49.0`).
-- `rabbitmq_cluster_operator_version`: The RabbitMQ Cluster Operator version to use (default: `v2.20.0`).
-- `scylla_operator_version`: The Scylla Operator version to use (default: `v1.20.2`).
+- `kind_version`: The kind version to use (default: `v0.33.0`). Advised to leave as default.
+- `kind_node_image`: The Docker image for the cluster nodes (default: `kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5`).
+- `cert-manager_version`: The cert-manager version to use (default: `v1.21.3`).
+- `haproxy_version`: The HAProxy Helm Chart version to use (default: `1.58.2`).
+- `rabbitmq_cluster_operator_version`: The RabbitMQ Cluster Operator version to use (default: `v2.23.3`).
+- `scylla_operator_version`: The Scylla Operator version to use (default: `v1.23.0`).
 - `kustomize_astarte_patch`: Kustomize patch to the Astarte resource.
+- `disable_fdo`: Disables FDO prerequisites (OpenBao and Rendezvous server) and FDO configuration in the Astarte deployment (default: `false`).
 
 ### Outputs
 
@@ -78,7 +80,6 @@ jobs:
           astarte_version: v1.3.0
           astartectl_version: v24.5.3
           astarte_realm: "customrealm"
-          astarte_namespace: "astarte-test-namespace"
       - name: Show output variables
         run: |
           echo "Realm Key:"
@@ -87,7 +88,7 @@ jobs:
           echo "${{ steps.create-astarte-cluster.outputs.housekeeping_key }}"
       - name: Interact with the cluster (via kubectl)
         run: |
-          kubectl get pods -n astarte-test-namespace
+          kubectl get pods -n astarte
       - name: Save housekeeping key to file
         run: |
           printf '%s' "${{ steps.create-astarte-cluster.outputs.housekeeping_key }}" > housekeeping_key.pem

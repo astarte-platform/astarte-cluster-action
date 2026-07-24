@@ -7,7 +7,7 @@ chmod +x /tmp/cfssl
 wget -q -O /tmp/cfssljson https://github.com/cloudflare/cfssl/releases/download/v1.6.1/cfssljson_1.6.1_linux_amd64
 chmod +x /tmp/cfssljson
 
-mkdir /tmp/astarte-certs
+mkdir -p /tmp/astarte-certs
 cd /tmp/astarte-certs
 
 /tmp/cfssl gencert -initca "$CA_CERT_JSON" | /tmp/cfssljson -bare ca
