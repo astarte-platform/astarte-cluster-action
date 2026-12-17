@@ -9,6 +9,25 @@ if [[ -n ${RUNNER_DEBUG:-} ]]; then
     set -x
 fi
 
+apply_with_retry() {
+    local attempts=10
+    local delay=3
+    local i
+
+    for ((i = 1; i <= attempts; i++)); do
+        if "$@"; then
+            return 0
+        fi
+        if ((i < attempts)); then
+            echo "Command failed (attempt $i/$attempts), retrying in ${delay}s: $*"
+            sleep "$delay"
+        fi
+    done
+
+    echo "Command failed after $attempts attempts: $*"
+    return 1
+}
+
 wait_for_kind() {
     echo "Waiting for KinD cluster to be ready..."
 
@@ -92,7 +111,7 @@ create_astarte_realm() {
 
     mkdir -p ~/.config/astarte
 
-    echo 'context: ""' >>~/.config/astarte/astartectl.yaml
+    echo 'context: ""' >~/.config/astarte/astartectl.yaml
 
     astartectl config clusters create "$CLUSTER_NAME" \
         --api-url https://api.autotest.astarte-platform.org \
@@ -116,20 +135,20 @@ export CLUSTER_NAME
 export CONTEXT_NAME=$CLUSTER_NAME
 export HOUSEKEEPING_KEY="$ACTION_PATH/housekeeping_key.pem"
 
-echo "::group::Install prerequisites"
-. ./scripts/install-prerequisites.sh
-echo "::endgroup::"
-
-echo "::group::Install Astarte Operator"
-. ./scripts/install-operator.sh
-echo "::endgroup::"
-
 echo "::group::Setup Astarte Kubernetes namespace"
 kubectl create namespace "$ASTARTE_NAMESPACE"
 echo "::endgroup::"
 
 echo "::group::Setup SSL Certificates"
 . ./scripts/setup-ssl.sh
+echo "::endgroup::"
+
+echo "::group::Install prerequisites"
+. ./scripts/install-prerequisites.sh
+echo "::endgroup::"
+
+echo "::group::Install Astarte Operator"
+. ./scripts/install-operator.sh
 echo "::endgroup::"
 
 echo "::group::Setup Astarte"

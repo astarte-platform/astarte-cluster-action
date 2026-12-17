@@ -2,6 +2,27 @@
 
 set -euo pipefail
 
+if ! declare -F apply_with_retry >/dev/null; then
+    apply_with_retry() {
+        local attempts=10
+        local delay=3
+        local i
+
+        for ((i = 1; i <= attempts; i++)); do
+            if "$@"; then
+                return 0
+            fi
+            if ((i < attempts)); then
+                echo "Command failed (attempt $i/$attempts), retrying in ${delay}s: $*"
+                sleep "$delay"
+            fi
+        done
+
+        echo "Command failed after $attempts attempts: $*"
+        return 1
+    }
+fi
+
 echo "Creating credential secrets for Scylla..."
 kubectl create secret generic scylladb-connection-secret \
     --namespace "$ASTARTE_NAMESPACE" \
@@ -32,10 +53,20 @@ echo "Deploying Astarte"
 
 # Set the custom resource
 envsubst <"$ASTARTE_MANIFEST/astarte.tmpl.yaml" >"$ASTARTE_MANIFEST/astarte.yaml"
+# Disable FDO
+if [[ "${DISABLE_FDO:-false}" = "true" ]]; then
+    echo >"$ASTARTE_MANIFEST/kustomize-rv-openbao-patch.yaml"
+fi
 # Add the user patch
 echo "$KUSTOMIZE_ASTARTE_PATCH" >"$ASTARTE_MANIFEST/kustomize-astarte-patch.yaml"
 # Apply the final manifest
-kubectl kustomize "$ASTARTE_MANIFEST" | kubectl apply -n "$ASTARTE_NAMESPACE" -f - || exit 1
+rendered_manifest=$(mktemp -t astarte-rendered-XXXXXXXXXX.yaml)
+kubectl kustomize "$ASTARTE_MANIFEST" >"$rendered_manifest"
+apply_with_retry kubectl apply -n "$ASTARTE_NAMESPACE" -f "$rendered_manifest" || {
+    rm -f "$rendered_manifest"
+    exit 1
+}
+rm -f "$rendered_manifest"
 
 # Wait for the Astarte CR to be created
 kubectl wait \
@@ -64,24 +95,24 @@ for _ in {1..60}; do
 done
 
 if [[ $(kubectl get astarte -n "$ASTARTE_NAMESPACE" astarte -o json | jq .status.health -r) != "green" ]]; then
-    kubectl get pods -n "$ASTARTE_NAMESPACE"
-    kubectl describe astarte astarte -n "$ASTARTE_NAMESPACE"
-    kubectl describe pod -n "$ASTARTE_NAMESPACE" -l app=astarte-appengine-api
-    kubectl describe pod -n "$ASTARTE_NAMESPACE" -l app=astarte-housekeeping
-    kubectl describe pod -n "$ASTARTE_NAMESPACE" -l app=astarte-realm-management
-    kubectl describe pod -n "$ASTARTE_NAMESPACE" -l app=astarte-data-updater-plant
-    kubectl describe pod -n "$ASTARTE_NAMESPACE" -l app=astarte-pairing
-    kubectl describe pod -n "$ASTARTE_NAMESPACE" -l app=astarte-trigger-engine
-    kubectl describe pod -n "$ASTARTE_NAMESPACE" -l app=astarte-vernemq
+    kubectl get pods -n "$ASTARTE_NAMESPACE" || true
+    kubectl describe astarte astarte -n "$ASTARTE_NAMESPACE" || true
+    kubectl describe pod -n "$ASTARTE_NAMESPACE" -l app=astarte-appengine-api || true
+    kubectl describe pod -n "$ASTARTE_NAMESPACE" -l app=astarte-housekeeping || true
+    kubectl describe pod -n "$ASTARTE_NAMESPACE" -l app=astarte-realm-management || true
+    kubectl describe pod -n "$ASTARTE_NAMESPACE" -l app=astarte-data-updater-plant || true
+    kubectl describe pod -n "$ASTARTE_NAMESPACE" -l app=astarte-pairing || true
+    kubectl describe pod -n "$ASTARTE_NAMESPACE" -l app=astarte-trigger-engine || true
+    kubectl describe pod -n "$ASTARTE_NAMESPACE" -l app=astarte-vernemq || true
 
-    kubectl logs -n "$ASTARTE_NAMESPACE" deployments/astarte-appengine-api
-    kubectl logs -n "$ASTARTE_NAMESPACE" deployments/astarte-housekeeping
-    kubectl logs -n "$ASTARTE_NAMESPACE" deployments/astarte-realm-management
-    kubectl logs -n "$ASTARTE_NAMESPACE" deployments/astarte-data-updater-plant
-    kubectl logs -n "$ASTARTE_NAMESPACE" deployments/astarte-pairing
-    kubectl logs -n "$ASTARTE_NAMESPACE" deployments/astarte-trigger-engine
-    kubectl logs -n "$ASTARTE_NAMESPACE" statefulsets/astarte-vernemq
-    kubectl logs deployments/astarte-operator-controller-manager -n astarte-operator
+    kubectl logs -n "$ASTARTE_NAMESPACE" deployments/astarte-appengine-api --all-containers=true || true
+    kubectl logs -n "$ASTARTE_NAMESPACE" deployments/astarte-housekeeping --all-containers=true || true
+    kubectl logs -n "$ASTARTE_NAMESPACE" deployments/astarte-realm-management --all-containers=true || true
+    kubectl logs -n "$ASTARTE_NAMESPACE" deployments/astarte-data-updater-plant --all-containers=true || true
+    kubectl logs -n "$ASTARTE_NAMESPACE" deployments/astarte-pairing --all-containers=true || true
+    kubectl logs -n "$ASTARTE_NAMESPACE" deployments/astarte-trigger-engine --all-containers=true || true
+    kubectl logs -n "$ASTARTE_NAMESPACE" statefulsets/astarte-vernemq --all-containers=true || true
+    kubectl logs deployments/astarte-operator-controller-manager -n astarte-operator --all-containers=true || true
 
     echo "Timed out while waiting for Astarte cluster to report green status"
     exit 1

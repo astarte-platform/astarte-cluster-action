@@ -6,38 +6,42 @@ branding:
   icon: share-2
 
 inputs:
-  astarte_namespace:
-    description: "The Kubernetes namespace where Astarte will be installed. Defaults to `astarte`"
-    required: false
-    default: "astarte"
   cert-manager_version:
-    description: "The Cert-Manager Helm Chart version to use. Defaults to v1.20.1"
+    description: "The Cert-Manager Helm Chart version to use."
     required: false
-    default: "v1.20.1"
+    default: "v1.21.3"
   haproxy_version:
-    description: "The HAProxy Helm Chart version to use. Defaults to 1.49.0"
+    description: "The HAProxy Helm Chart version to use."
     required: false
-    default: "1.49.0"
+    default: "1.58.2"
   rabbitmq_cluster_operator_version:
-    description: "The RabbitMQ Cluster Operator version to use. Defaults to v2.20.0"
+    description: "The RabbitMQ Cluster Operator version to use."
     required: false
-    default: "v2.20.0"
+    default: "v2.23.3"
   scylla_operator_version:
-    description: "The Scylla Operator version to use. Defaults to v1.20.2"
+    description: "The Scylla Operator version to use."
     required: false
-    default: "v1.20.2"
+    default: "v1.23.0"
+  astarte_operator_repository:
+    description: "The Astarte Operator image repository to use. Defaults to the chart's configured repository."
+    required: false
+    default: ""
+  astarte_operator_tag:
+    description: "The Astarte Operator image tag to use. Defaults to the chart's configured tag."
+    required: false
+    default: ""
   astarte_chart_version:
-    description: "The Astarte Operator Helm Chart version to use. Defaults to 26.5.0-alpha.0"
+    description: "The Astarte Operator Helm Chart version to use."
     required: false
-    default: "26.5.1"
+    default: "27.1.0-rc.0"
   astartectl_version:
-    description: "The astartectl CLI version to use. Defaults to 24.5.3"
+    description: "The astartectl CLI version to use."
     required: false
     default: "26.5.0"
   astarte_version:
-    description: "The Astarte version to install. Defaults to 1.3.0-rc.2"
+    description: "The Astarte version to install."
     required: false
-    default: "1.3.0"
+    default: "1.5.0-rc.0"
   astarte_realm:
     description: "The Astarte realm to create. Defaults to `test`. If empty, no realm will be created and the realm_key output will be empty."
     required: false
@@ -45,15 +49,19 @@ inputs:
   kind_version:
     description: "KinD version to use. It is advised to leave the default unless you're trying to use a very specific Astarte version"
     required: false
-    default: "v0.31.0"
+    default: "v0.33.0"
   kind_node_image:
     description: "KinD node to use. It is advised to leave the default unless you're trying to use a very specific Astarte version"
     required: false
-    default: "kindest/node:v1.33.7@sha256:d26ef333bdb2cbe9862a0f7c3803ecc7b4303d8cea8e814b481b09949d353040"
+    default: "kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
   kustomize_astarte_patch:
     description: "Kustomize patch to the Astarte resource."
     required: false
     default: ""
+  disable_fdo:
+    description: "Disables FDO prerequisites (OpenBao and Rendezvous server) and FDO configuration in the Astarte deployment."
+    required: false
+    default: "false"
 outputs:
   housekeeping_key:
     description: "The Housekeeping private key of the new cluster"
@@ -86,6 +94,16 @@ runs:
     - name: Setup custom host for Astarte autotest Broker
       shell: bash
       run: echo "127.0.0.1 broker.autotest.astarte-platform.org" | sudo tee -a /etc/hosts
+    - name: Setup custom hosts for FDO endpoints
+      if: ${{ inputs.disable_fdo != 'true' }}
+      shell: bash
+      env:
+        ASTARTE_REALM: "${{ inputs.astarte_realm }}"
+      run: |
+        echo "127.0.0.1 rendezvous.localhost" | sudo tee -a /etc/hosts
+        if [[ -n "$ASTARTE_REALM" ]]; then
+          echo "127.0.0.1 ${ASTARTE_REALM}.api.autotest.astarte-platform.org" | sudo tee -a /etc/hosts
+        fi
     - uses: helm/kind-action@v1.14.0
       with:
         version: ${{ inputs.kind_version }}
@@ -101,7 +119,9 @@ runs:
         SCYLLA_OPERATOR_VERSION: "${{ inputs.scylla_operator_version }}"
         ACTION_PATH: "${{ github.action_path }}"
         ASTARTE_CHART_VERSION: "${{ inputs.astarte_chart_version }}"
-        ASTARTE_NAMESPACE: "${{ inputs.astarte_namespace }}"
+        ASTARTE_OPERATOR_REPOSITORY: "${{ inputs.astarte_operator_repository }}"
+        ASTARTE_OPERATOR_TAG: "${{ inputs.astarte_operator_tag }}"
+        ASTARTE_NAMESPACE: "astarte"
         KUSTOMIZE_ASTARTE_PATCH: ${{ inputs.kustomize_astarte_patch }}
         CA_CERT_JSON: "${{ github.action_path }}/certs/ca.json"
         SERVER_CERT_JSON: "${{ github.action_path }}/certs/cert.json"
@@ -111,4 +131,5 @@ runs:
         ASTARTE_MANIFEST: "${{ github.action_path }}/manifests/astarte/"
         ASTARTECTL_VERSION: "${{ inputs.astartectl_version }}"
         ASTARTE_REALM: "${{ inputs.astarte_realm }}"
+        DISABLE_FDO: "${{ inputs.disable_fdo == 'true' }}"
       run: ${{ github.action_path }}/scripts/main.sh

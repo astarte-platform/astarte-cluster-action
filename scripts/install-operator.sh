@@ -7,23 +7,26 @@ helm repo add astarte https://helm.astarte-platform.org
 helm repo update
 
 # Install Astarte Operator
-helm install astarte-operator astarte/astarte-operator \
-    -n astarte-operator --version "$ASTARTE_CHART_VERSION" \
-    --create-namespace || exit 1
+helm_args=(
+    -n astarte-operator
+    --version "$ASTARTE_CHART_VERSION"
+    --create-namespace
+)
+if [[ -n ${ASTARTE_OPERATOR_REPOSITORY:-} ]]; then
+    helm_args+=(--set "image.repository=$ASTARTE_OPERATOR_REPOSITORY")
+fi
+if [[ -n ${ASTARTE_OPERATOR_TAG:-} ]]; then
+    helm_args+=(--set "image.tag=$ASTARTE_OPERATOR_TAG")
+fi
+
+helm install astarte-operator astarte/astarte-operator "${helm_args[@]}" || exit 1
 
 # Wait for Astarte Operator to settle
-echo "Waiting for Astarte Operator to be created..."
-kubectl wait \
-    --for=create pod \
-    --selector=control-plane=controller-manager \
-    --namespace astarte-operator \
-    --timeout=90s || exit 1
-
 echo "Waiting for Astarte Operator to be ready..."
 kubectl wait \
-    --for=condition=ready pod \
-    --selector=control-plane=controller-manager \
+    --for=condition=Available deployment \
+    --all \
     --namespace astarte-operator \
-    --timeout=90s || exit 1
+    --timeout=300s || exit 1
 
 echo "Astarte Operator is ready!"
